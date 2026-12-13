@@ -20,30 +20,20 @@ package org.apache.zookeeper.server.watch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import java.util.ArrayList;
-import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.Watcher.Event.EventType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-
 import java.util.Collections;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.TestReporter;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import java.util.Arrays;
-import java.util.HashSet;
+import org.junit.jupiter.api.BeforeEach;
+
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
-import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -116,7 +106,6 @@ class WatchManagerOptimizedProjectTest {
         assertEquals(1, manager.size());
     }
 
-
     @Test
     void addWatchRejectsRelativePath() {
         // T3 addWatch: A1, B2, C1
@@ -139,16 +128,17 @@ class WatchManagerOptimizedProjectTest {
         assertEquals(0, manager.size());
     }
 
-    @Test
-    void addWatchRejectsNullPath() {
-        // T5 addWatch: A1, B4, C1
-        Watcher w1 = event -> {};
-
-        boolean added = manager.addWatch(null, w1);
-
-        assertFalse(added);
-        assertEquals(0, manager.size());
-    }
+    //Test vecchio raffinato successivamente (black box)
+//    @Test
+//    void addWatchRejectsNullPath() {
+//        // T5 addWatch: A1, B4, C1
+//        Watcher w1 = event -> {};
+//
+//        boolean added = manager.addWatch(null, w1);
+//
+//        assertFalse(added);
+//        assertEquals(0, manager.size());
+//    }
 
     @Test
     void addWatchRejectsNullWatcher() {
@@ -158,6 +148,20 @@ class WatchManagerOptimizedProjectTest {
         assertFalse(added);
         assertEquals(0, manager.size());
     }
+
+    //TEST nuovo raffinato (Black Box)
+
+
+    @Test
+    void addWatchWithNullPathThrowsNullPointerException() {
+        // T5 addWatch: A1, B4, C1
+        Watcher w1 = event -> {};
+
+        assertThrows(NullPointerException.class, () -> manager.addWatch(null, w1));
+
+        assertEquals(0, manager.size()); // verifico che dopo l'eccezione il numero di watch sia ancora zero
+    }
+
 
     @Test
     void addWatchRegistersSameWatcherOnAnotherPath() {
@@ -407,7 +411,7 @@ class WatchManagerOptimizedProjectTest {
         // T1: A1, B1, C1
         manager.triggerWatch("/a", EventType.NodeDataChanged, ZXID, Collections.emptyList());
 
-        verifyNoInteractions(w1, w2, w3); //chiediamo a mockito di verificare che nessuno dei 3 mock abbia ricevuto chiamate
+        verifyNoInteractions(w1, w2, w3); //chiedo a mockito di verificare che nessuno dei 3 mock abbia ricevuto chiamate
         assertEquals(0, manager.size());
     }
 
@@ -822,4 +826,152 @@ class WatchManagerOptimizedProjectTest {
     }
 
     //METODO: removeWatcher(watcher) -> attenzione: chiamata asincrona, gestire l'attesa e il ritardo dell'assert
+
+    // Attendo al massimo 20 minuti per la rimozione di un watcher da tutti i suoi path.
+    // Il limite riguarda il singolo test ed è condiviso tra i path.
+    private void awaitWatcherRemoval(Watcher watcher, String... paths) throws InterruptedException {
+        long start = System.nanoTime();
+        long timeout = TimeUnit.MINUTES.toNanos(20);
+
+        for (String path : paths) {
+            // Finché la coppia esiste, lascio al cleaner il tempo di rimuoverla.
+            while (manager.containsWatcher(path, watcher)
+                    && System.nanoTime() - start < timeout) {
+                TimeUnit.SECONDS.sleep(1);
+            }
+
+            // Se il timeout è scaduto e la coppia esiste ancora, il test fallisce
+            assertFalse(manager.containsWatcher(path, watcher),
+                    "Il watcher risulta ancora registrato sul path " + path);
+        }
+    }
+
+    @Test
+    void removeWatcherOnEmptyManagerLeavesItEmpty() {
+        // T1: A1, B1, C1
+        manager.removeWatcher(w1); // w1 non è mai stato registrato.
+
+        assertEquals(0, manager.size()); // Nessuna registrazione dopo la chiamata.
+
+    }
+
+    @Test
+    void removeUnregisteredWatcherPreservesOtherWatcher() {
+        // T2: A1, B1, C2
+        manager.addWatch("/c", w2); // L'unico watcher registrato è w2.
+
+        manager.removeWatcher(w1); // Chiedo di rimuovere un watcher assente.
+
+        assertTrue(manager.containsWatcher("/c", w2)); // La coppia iniziale è ancora presente.
+        assertEquals(1, manager.size());
+    }
+
+    @Test
+    void removeWatcherClearsItsOnlyRegistration() throws InterruptedException {
+        // T3: A2, B1, C1
+        manager.addWatch("/a", w1); // w1 osserva soltanto "/a"
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a"); // Verifico che ("/a", w1) scompaia
+        assertEquals(0, manager.size()); // Era l'unica registrazione
+    }
+
+    @Test
+    void removeWatcherPreservesWatcherOnUnrelatedPath() throws InterruptedException {
+        // T4: A2, B1, C2
+        manager.addWatch("/a", w1);
+        manager.addWatch("/c", w2); // w2 osserva un path estraneo a w1.
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a");
+        assertTrue(manager.containsWatcher("/c", w2)); // "/c" mantiene il suo watcher
+        assertEquals(1, manager.size());
+    }
+
+    @Test
+    void removeWatcherPreservesOtherWatcherOnSharedPath() throws InterruptedException {
+        // T5: A2, B2, C1
+        manager.addWatch("/a", w1);
+        manager.addWatch("/a", w2); // Lo stesso path ha due watcher
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a");
+        assertTrue(manager.containsWatcher("/a", w2)); // Su "/a" deve rimanere w2.
+        assertEquals(1, manager.size());
+    }
+
+    @Test
+    void removeWatcherPreservesBothRegistrationsOfOtherWatcher() throws InterruptedException {
+        // T6: A2, B2, C2
+        manager.addWatch("/a", w1);
+        manager.addWatch("/a", w2); // Path condiviso con w1
+        manager.addWatch("/c", w2); // Path osservato soltanto da w2.
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a");
+        assertTrue(manager.containsWatcher("/a", w2)); // Conservata sul path condiviso.
+        assertTrue(manager.containsWatcher("/c", w2)); // Conservata anche sul path estraneo
+        assertEquals(2, manager.size());
+    }
+
+    @Test
+    void removeWatcherClearsItsRegistrationsFromAllPaths() throws InterruptedException {
+        // T7: A3, B1, C1
+        manager.addWatch("/a", w1);
+        manager.addWatch("/b", w1); // Lo stesso watcher osserva due path
+
+        manager.removeWatcher(w1); // Una sola chiamata deve rimuovere entrambe le coppie
+
+        awaitWatcherRemoval(w1, "/a", "/b");
+        assertEquals(0, manager.size()); // Non erano presenti altri watcher
+    }
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesUnrelatedWatcher() throws InterruptedException {
+        // T8: A3, B1, C2
+        manager.addWatch("/a", w1);
+        manager.addWatch("/b", w1);
+        manager.addWatch("/c", w2); // w2 osserva solo il path estraneo
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a", "/b");
+        assertTrue(manager.containsWatcher("/c", w2)); // Rimane soltanto ("/c", w2).
+        assertEquals(1, manager.size());
+    }
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesWatcherOnSharedPath() throws InterruptedException {
+        // T9: A3, B2, C1
+        manager.addWatch("/a", w1);
+        manager.addWatch("/b", w1);
+        manager.addWatch("/a", w2); // Soltanto "/a" è condiviso.
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a", "/b");
+        assertTrue(manager.containsWatcher("/a", w2)); // w2 continua a osservare "/a"
+        assertEquals(1, manager.size());
+    }
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesSharedAndUnrelatedRegistrations()
+            throws InterruptedException {
+        // T10: A3, B2, C2
+        manager.addWatch("/a", w1);
+        manager.addWatch("/b", w1);
+        manager.addWatch("/a", w2); // w2 condivide "/a" con w1.
+        manager.addWatch("/c", w2); // w2 osserva anche un path estraneo.
+
+        manager.removeWatcher(w1);
+
+        awaitWatcherRemoval(w1, "/a", "/b"); // Devono sparire entrambe le coppie di w1.
+        assertTrue(manager.containsWatcher("/a", w2)); // Rimane la coppia sul path condiviso.
+        assertTrue(manager.containsWatcher("/c", w2)); // Rimane la coppia sul path estraneo.
+        assertEquals(2, manager.size()); // Delle quattro coppie iniziali rimangono le due di w2.
+    }
 }

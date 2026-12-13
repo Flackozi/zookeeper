@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="it"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WatchManagerOptimized.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">WatchManagerOptimizedProjectTest.addWatchWithNullPathThrowsNullPointerException Coverage Results</a> &gt; <a href="index.source.html" class="el_package">org.apache.zookeeper.server.watch</a> &gt; <span class="el_source">WatchManagerOptimized.java</span></div><h1>WatchManagerOptimized.java</h1><pre class="source lang-java linenums">/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * &quot;License&quot;); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.zookeeper.server.watch;
+
+import java.io.PrintWriter;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import org.apache.zookeeper.WatchedEvent;
+import org.apache.zookeeper.Watcher;
+import org.apache.zookeeper.Watcher.Event.EventType;
+import org.apache.zookeeper.Watcher.Event.KeeperState;
+import org.apache.zookeeper.data.ACL;
+import org.apache.zookeeper.server.ServerCnxn;
+import org.apache.zookeeper.server.ServerMetrics;
+import org.apache.zookeeper.server.ServerWatcher;
+import org.apache.zookeeper.server.util.BitHashSet;
+import org.apache.zookeeper.server.util.BitMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Optimized in memory and time complexity, compared to WatchManager, both the
+ * memory consumption and time complexity improved a lot, but it cannot
+ * efficiently remove the watcher when the session or socket is closed, for
+ * majority use case this is not a problem.
+ *
+ * Changed made compared to WatchManager:
+ *
+ * - Use HashSet and BitSet to store the watchers to find a balance between
+ *   memory usage and time complexity
+ * - Use ReadWriteLock instead of synchronized to reduce lock retention
+ * - Lazily clean up the closed watchers
+ */
+public class WatchManagerOptimized implements IWatchManager, IDeadWatcherListener {
+
+<span class="fc" id="L59">    private static final Logger LOG = LoggerFactory.getLogger(WatchManagerOptimized.class);</span>
+
+<span class="fc" id="L61">    private final ConcurrentHashMap&lt;String, BitHashSet&gt; pathWatches = new ConcurrentHashMap&lt;&gt;();</span>
+
+    // watcher to bit id mapping
+<span class="fc" id="L64">    private final BitMap&lt;Watcher&gt; watcherBitIdMap = new BitMap&lt;&gt;();</span>
+
+    // used to lazily remove the dead watchers
+    private final WatcherCleaner watcherCleaner;
+
+<span class="fc" id="L69">    private final ReentrantReadWriteLock addRemovePathRWLock = new ReentrantReadWriteLock();</span>
+
+<span class="fc" id="L71">    public WatchManagerOptimized() {</span>
+<span class="fc" id="L72">        watcherCleaner = new WatcherCleaner(this);</span>
+<span class="fc" id="L73">        watcherCleaner.start();</span>
+<span class="fc" id="L74">    }</span>
+
+    @Override
+    public boolean addWatch(String path, Watcher watcher) {
+<span class="fc" id="L78">        boolean result = false;</span>
+        // Need readLock to exclusively lock with removeWatcher, otherwise we
+        // may add a dead watch whose connection was just closed.
+        //
+        // Creating new watcher bit and adding it to the BitHashSet has it's
+        // own lock to minimize the write lock scope
+<span class="fc" id="L84">        addRemovePathRWLock.readLock().lock();</span>
+        try {
+            // avoid race condition of adding a on flying dead watcher
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">            if (isDeadWatcher(watcher)) {</span>
+<span class="nc" id="L88">                LOG.debug(&quot;Ignoring addWatch with closed cnxn&quot;);</span>
+            } else {
+<span class="fc" id="L90">                Integer bit = watcherBitIdMap.add(watcher);</span>
+<span class="nc" id="L91">                BitHashSet watchers = pathWatches.get(path);</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">                if (watchers == null) {</span>
+<span class="nc" id="L93">                    watchers = new BitHashSet();</span>
+<span class="nc" id="L94">                    BitHashSet existingWatchers = pathWatches.putIfAbsent(path, watchers);</span>
+                    // it's possible multiple thread might add to pathWatches
+                    // while we're holding read lock, so we need this check
+                    // here
+<span class="nc bnc" id="L98" title="All 2 branches missed.">                    if (existingWatchers != null) {</span>
+<span class="nc" id="L99">                        watchers = existingWatchers;</span>
+                    }
+                }
+<span class="nc" id="L102">                result = watchers.add(bit);</span>
+            }
+        } finally {
+<span class="fc" id="L105">            addRemovePathRWLock.readLock().unlock();</span>
+        }
+<span class="nc" id="L107">        return result;</span>
+    }
+
+    /**
+     * Used in the OpCode.checkWatches, which is a read operation, since read
+     * and write requests are exclusively processed, we don't need to hold
+     * lock here.
+     *
+     * Different from addWatch this method doesn't mutate any state, so we don't
+     * need to hold read lock to avoid dead watcher (cnxn closed) being added
+     * to the watcher manager.
+     *
+     * It's possible that before we lazily clean up the dead watcher, this will
+     * return true, but since the cnxn is closed, the response will dropped as
+     * well, so it doesn't matter.
+     */
+    @Override
+    public boolean containsWatcher(String path, Watcher watcher) {
+<span class="nc" id="L125">        BitHashSet watchers = pathWatches.get(path);</span>
+<span class="nc bnc" id="L126" title="All 4 branches missed.">        return watchers != null &amp;&amp; watchers.contains(watcherBitIdMap.getBit(watcher));</span>
+    }
+
+    @Override
+    public boolean removeWatcher(String path, Watcher watcher) {
+        // Hold write lock directly because removeWatcher request is more
+        // likely to be invoked when the watcher is actually exist and
+        // haven't fired yet, so instead of having read lock to check existence
+        // before switching to write one, it's actually cheaper to hold write
+        // lock directly here.
+<span class="nc" id="L136">        addRemovePathRWLock.writeLock().lock();</span>
+        try {
+<span class="nc" id="L138">            BitHashSet list = pathWatches.get(path);</span>
+<span class="nc bnc" id="L139" title="All 4 branches missed.">            if (list == null || !list.remove(watcherBitIdMap.getBit(watcher))) {</span>
+<span class="nc" id="L140">                return false;</span>
+            }
+<span class="nc bnc" id="L142" title="All 2 branches missed.">            if (list.isEmpty()) {</span>
+<span class="nc" id="L143">                pathWatches.remove(path);</span>
+            }
+<span class="nc" id="L145">            return true;</span>
+        } finally {
+<span class="nc" id="L147">            addRemovePathRWLock.writeLock().unlock();</span>
+        }
+    }
+
+    @Override
+    public void removeWatcher(Watcher watcher) {
+        Integer watcherBit;
+        // Use exclusive lock with addWatcher to guarantee that we won't add
+        // watch for a cnxn which is already closed.
+<span class="nc" id="L156">        addRemovePathRWLock.writeLock().lock();</span>
+        try {
+            // do nothing if the watcher is not tracked
+<span class="nc" id="L159">            watcherBit = watcherBitIdMap.getBit(watcher);</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            if (watcherBit == null) {</span>
+<span class="nc" id="L161">                return;</span>
+            }
+        } finally {
+<span class="nc" id="L164">            addRemovePathRWLock.writeLock().unlock();</span>
+        }
+
+        // We can guarantee that when this line is executed, the cnxn of this
+        // watcher has already been marked as stale (this method is only called
+        // from ServerCnxn.close after we set stale), which means no watches
+        // will be added to the watcher manager with this watcher, so that we
+        // can safely clean up this dead watcher.
+        //
+        // So it's not necessary to have this line in the addRemovePathRWLock.
+        // And moving the addDeadWatcher out of the locking block to avoid
+        // holding the write lock while we're blocked on adding dead watchers
+        // into the watcherCleaner.
+<span class="nc" id="L177">        watcherCleaner.addDeadWatcher(watcherBit);</span>
+<span class="nc" id="L178">    }</span>
+
+    /**
+     * Entry for WatcherCleaner to remove dead watchers
+     *
+     * @param deadWatchers the watchers need to be removed
+     */
+    @Override
+    public void processDeadWatchers(Set&lt;Integer&gt; deadWatchers) {
+        // All the watchers being processed here are guaranteed to be dead,
+        // no watches will be added for those dead watchers, that's why I
+        // don't need to have addRemovePathRWLock here.
+<span class="nc" id="L190">        BitSet bits = new BitSet();</span>
+<span class="nc bnc" id="L191" title="All 2 branches missed.">        for (int dw : deadWatchers) {</span>
+<span class="nc" id="L192">            bits.set(dw);</span>
+<span class="nc" id="L193">        }</span>
+        // The value iterator will reflect the state when it was
+        // created, don't need to synchronize.
+<span class="nc bnc" id="L196" title="All 2 branches missed.">        for (BitHashSet watchers : pathWatches.values()) {</span>
+<span class="nc" id="L197">            watchers.remove(deadWatchers, bits);</span>
+<span class="nc" id="L198">        }</span>
+        // Better to remove the empty path from pathWatches, but it will add
+        // lot of lock contention and affect the throughput of addWatch,
+        // let's rely on the triggerWatch to delete it.
+<span class="nc bnc" id="L202" title="All 2 branches missed.">        for (Integer wbit : deadWatchers) {</span>
+<span class="nc" id="L203">            watcherBitIdMap.remove(wbit);</span>
+<span class="nc" id="L204">        }</span>
+<span class="nc" id="L205">    }</span>
+
+    @Override
+    public WatcherOrBitSet triggerWatch(String path, EventType type, long zxid, List&lt;ACL&gt; acl) {
+<span class="nc" id="L209">        return triggerWatch(path, type, zxid, acl, null);</span>
+    }
+
+    @Override
+    public WatcherOrBitSet triggerWatch(String path, EventType type, long zxid, List&lt;ACL&gt; acl, WatcherOrBitSet suppress) {
+<span class="nc" id="L214">        WatchedEvent e = new WatchedEvent(type, KeeperState.SyncConnected, path, zxid);</span>
+
+<span class="nc" id="L216">        BitHashSet watchers = remove(path);</span>
+<span class="nc bnc" id="L217" title="All 2 branches missed.">        if (watchers == null) {</span>
+<span class="nc" id="L218">            return null;</span>
+        }
+
+<span class="nc" id="L221">        int triggeredWatches = 0;</span>
+
+        // Avoid race condition between dead watcher cleaner in
+        // WatcherCleaner and iterating here
+<span class="nc" id="L225">        synchronized (watchers) {</span>
+<span class="nc bnc" id="L226" title="All 2 branches missed.">            for (Integer wBit : watchers) {</span>
+<span class="nc bnc" id="L227" title="All 4 branches missed.">                if (suppress != null &amp;&amp; suppress.contains(wBit)) {</span>
+<span class="nc" id="L228">                    continue;</span>
+                }
+
+<span class="nc" id="L231">                Watcher w = watcherBitIdMap.get(wBit);</span>
+
+                // skip dead watcher
+<span class="nc bnc" id="L234" title="All 4 branches missed.">                if (w == null || isDeadWatcher(w)) {</span>
+<span class="nc" id="L235">                    continue;</span>
+                }
+
+<span class="nc bnc" id="L238" title="All 2 branches missed.">                if (w instanceof ServerWatcher) {</span>
+<span class="nc" id="L239">                    ((ServerWatcher) w).process(e, acl);</span>
+                } else {
+<span class="nc" id="L241">                    w.process(e);</span>
+                }
+<span class="nc" id="L243">                triggeredWatches++;</span>
+<span class="nc" id="L244">            }</span>
+<span class="nc" id="L245">        }</span>
+
+<span class="nc" id="L247">        updateMetrics(type, triggeredWatches);</span>
+<span class="nc" id="L248">        return new WatcherOrBitSet(watchers);</span>
+    }
+
+    @Override
+    public int size() {
+<span class="fc" id="L253">        int size = 0;</span>
+<span class="pc bpc" id="L254" title="1 of 2 branches missed.">        for (BitHashSet watches : pathWatches.values()) {</span>
+<span class="nc" id="L255">            size += watches.size();</span>
+<span class="nc" id="L256">        }</span>
+<span class="fc" id="L257">        return size;</span>
+    }
+
+    @Override
+    public void shutdown() {
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">        if (watcherCleaner != null) {</span>
+<span class="fc" id="L263">            watcherCleaner.shutdown();</span>
+        }
+<span class="fc" id="L265">    }</span>
+
+    private BitHashSet remove(String path) {
+<span class="nc" id="L268">        addRemovePathRWLock.writeLock().lock();</span>
+        try {
+<span class="nc" id="L270">            return pathWatches.remove(path);</span>
+        } finally {
+<span class="nc" id="L272">            addRemovePathRWLock.writeLock().unlock();</span>
+        }
+    }
+
+    void updateMetrics(final EventType type, int size) {
+<span class="nc bnc" id="L277" title="All 5 branches missed.">        switch (type) {</span>
+        case NodeCreated:
+<span class="nc" id="L279">            ServerMetrics.getMetrics().NODE_CREATED_WATCHER.add(size);</span>
+<span class="nc" id="L280">            break;</span>
+
+        case NodeDeleted:
+<span class="nc" id="L283">            ServerMetrics.getMetrics().NODE_DELETED_WATCHER.add(size);</span>
+<span class="nc" id="L284">            break;</span>
+
+        case NodeDataChanged:
+<span class="nc" id="L287">            ServerMetrics.getMetrics().NODE_CHANGED_WATCHER.add(size);</span>
+<span class="nc" id="L288">            break;</span>
+
+        case NodeChildrenChanged:
+<span class="nc" id="L291">            ServerMetrics.getMetrics().NODE_CHILDREN_WATCHER.add(size);</span>
+<span class="nc" id="L292">            break;</span>
+        default:
+            // Other types not logged.
+            break;
+        }
+<span class="nc" id="L297">    }</span>
+
+    boolean isDeadWatcher(Watcher watcher) {
+<span class="pc bpc" id="L300" title="3 of 4 branches missed.">        return watcher instanceof ServerCnxn &amp;&amp; ((ServerCnxn) watcher).isStale();</span>
+    }
+
+    int pathSize() {
+<span class="nc" id="L304">        return pathWatches.size();</span>
+    }
+
+    @Override
+    public WatchesSummary getWatchesSummary() {
+<span class="nc" id="L309">        return new WatchesSummary(watcherBitIdMap.size(), pathSize(), size());</span>
+    }
+
+    @Override
+    public WatchesReport getWatches() {
+<span class="nc" id="L314">        Map&lt;Long, Set&lt;String&gt;&gt; id2paths = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L315" title="All 2 branches missed.">        for (Entry&lt;Watcher, Set&lt;String&gt;&gt; e : getWatcher2PathesMap().entrySet()) {</span>
+<span class="nc" id="L316">            Long id = ((ServerCnxn) e.getKey()).getSessionId();</span>
+<span class="nc" id="L317">            Set&lt;String&gt; paths = new HashSet&lt;&gt;(e.getValue());</span>
+<span class="nc" id="L318">            id2paths.put(id, paths);</span>
+<span class="nc" id="L319">        }</span>
+<span class="nc" id="L320">        return new WatchesReport(id2paths);</span>
+    }
+
+    /**
+     * Iterate through ConcurrentHashMap is 'safe', it will reflect the state
+     * of the map at the time iteration began, may miss update while iterating,
+     * given this is used in the commands to get a general idea of the watches
+     * state, we don't care about missing some update.
+     */
+    @Override
+    public WatchesPathReport getWatchesByPath() {
+<span class="nc" id="L331">        Map&lt;String, Set&lt;Long&gt;&gt; path2ids = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">        for (Entry&lt;String, BitHashSet&gt; e : pathWatches.entrySet()) {</span>
+<span class="nc" id="L333">            BitHashSet watchers = e.getValue();</span>
+<span class="nc" id="L334">            synchronized (watchers) {</span>
+<span class="nc" id="L335">                Set&lt;Long&gt; ids = new HashSet&lt;&gt;(watchers.size());</span>
+<span class="nc" id="L336">                path2ids.put(e.getKey(), ids);</span>
+<span class="nc bnc" id="L337" title="All 2 branches missed.">                for (Integer wbit : watchers) {</span>
+<span class="nc" id="L338">                    Watcher watcher = watcherBitIdMap.get(wbit);</span>
+<span class="nc bnc" id="L339" title="All 2 branches missed.">                    if (watcher instanceof ServerCnxn) {</span>
+<span class="nc" id="L340">                        ids.add(((ServerCnxn) watcher).getSessionId());</span>
+                    }
+<span class="nc" id="L342">                }</span>
+<span class="nc" id="L343">            }</span>
+<span class="nc" id="L344">        }</span>
+<span class="nc" id="L345">        return new WatchesPathReport(path2ids);</span>
+    }
+
+    /**
+     * May cause OOM if there are lots of watches, might better to forbid
+     * it in this class.
+     */
+    public Map&lt;Watcher, Set&lt;String&gt;&gt; getWatcher2PathesMap() {
+<span class="nc" id="L353">        Map&lt;Watcher, Set&lt;String&gt;&gt; watcher2paths = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L354" title="All 2 branches missed.">        for (Entry&lt;String, BitHashSet&gt; e : pathWatches.entrySet()) {</span>
+<span class="nc" id="L355">            String path = e.getKey();</span>
+<span class="nc" id="L356">            BitHashSet watchers = e.getValue();</span>
+            // avoid race condition with add/remove
+<span class="nc" id="L358">            synchronized (watchers) {</span>
+<span class="nc bnc" id="L359" title="All 2 branches missed.">                for (Integer wbit : watchers) {</span>
+<span class="nc" id="L360">                    Watcher w = watcherBitIdMap.get(wbit);</span>
+<span class="nc bnc" id="L361" title="All 2 branches missed.">                    if (w == null) {</span>
+<span class="nc" id="L362">                        continue;</span>
+                    }
+<span class="nc bnc" id="L364" title="All 2 branches missed.">                    if (!watcher2paths.containsKey(w)) {</span>
+<span class="nc" id="L365">                        watcher2paths.put(w, new HashSet&lt;&gt;());</span>
+                    }
+<span class="nc" id="L367">                    watcher2paths.get(w).add(path);</span>
+<span class="nc" id="L368">                }</span>
+<span class="nc" id="L369">            }</span>
+<span class="nc" id="L370">        }</span>
+<span class="nc" id="L371">        return watcher2paths;</span>
+    }
+
+    @Override
+    public void dumpWatches(PrintWriter pwriter, boolean byPath) {
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        if (byPath) {</span>
+<span class="nc bnc" id="L377" title="All 2 branches missed.">            for (Entry&lt;String, BitHashSet&gt; e : pathWatches.entrySet()) {</span>
+<span class="nc" id="L378">                pwriter.println(e.getKey());</span>
+<span class="nc" id="L379">                BitHashSet watchers = e.getValue();</span>
+<span class="nc" id="L380">                synchronized (watchers) {</span>
+<span class="nc bnc" id="L381" title="All 2 branches missed.">                    for (Integer wbit : watchers) {</span>
+<span class="nc" id="L382">                        Watcher w = watcherBitIdMap.get(wbit);</span>
+<span class="nc bnc" id="L383" title="All 2 branches missed.">                        if (!(w instanceof ServerCnxn)) {</span>
+<span class="nc" id="L384">                            continue;</span>
+                        }
+<span class="nc" id="L386">                        pwriter.print(&quot;\t0x&quot;);</span>
+<span class="nc" id="L387">                        pwriter.print(Long.toHexString(((ServerCnxn) w).getSessionId()));</span>
+<span class="nc" id="L388">                        pwriter.print(&quot;\n&quot;);</span>
+<span class="nc" id="L389">                    }</span>
+<span class="nc" id="L390">                }</span>
+<span class="nc" id="L391">            }</span>
+        } else {
+<span class="nc bnc" id="L393" title="All 2 branches missed.">            for (Entry&lt;Watcher, Set&lt;String&gt;&gt; e : getWatcher2PathesMap().entrySet()) {</span>
+<span class="nc" id="L394">                pwriter.print(&quot;0x&quot;);</span>
+<span class="nc" id="L395">                pwriter.println(Long.toHexString(((ServerCnxn) e.getKey()).getSessionId()));</span>
+<span class="nc bnc" id="L396" title="All 2 branches missed.">                for (String path : e.getValue()) {</span>
+<span class="nc" id="L397">                    pwriter.print(&quot;\t&quot;);</span>
+<span class="nc" id="L398">                    pwriter.println(path);</span>
+<span class="nc" id="L399">                }</span>
+<span class="nc" id="L400">            }</span>
+        }
+<span class="nc" id="L402">    }</span>
+
+    @Override
+    public String toString() {
+<span class="nc" id="L406">        StringBuilder sb = new StringBuilder();</span>
+<span class="nc" id="L407">        sb.append(watcherBitIdMap.size()).append(&quot; connections watching &quot;).append(pathSize()).append(&quot; paths\n&quot;);</span>
+<span class="nc" id="L408">        sb.append(&quot;Total watches:&quot;).append(size());</span>
+<span class="nc" id="L409">        return sb.toString();</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

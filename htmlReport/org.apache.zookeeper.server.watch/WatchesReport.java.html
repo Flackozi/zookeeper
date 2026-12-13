@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="it"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WatchesReport.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">WatchManagerOptimizedProjectTest.addWatchWithNullPathThrowsNullPointerException Coverage Results</a> &gt; <a href="index.source.html" class="el_package">org.apache.zookeeper.server.watch</a> &gt; <span class="el_source">WatchesReport.java</span></div><h1>WatchesReport.java</h1><pre class="source lang-java linenums">/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the &quot;License&quot;); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.zookeeper.server.watch;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * A watch report, essentially a mapping of session ID to paths that the session
+ * has set a watch on. This class is immutable.
+ */
+public class WatchesReport {
+
+    private final Map&lt;Long, Set&lt;String&gt;&gt; id2paths;
+
+    /**
+     * Creates a new report.
+     *
+     * @param id2paths map of session IDs to paths that each session has set
+     * a watch on
+     */
+<span class="nc" id="L40">    WatchesReport(Map&lt;Long, Set&lt;String&gt;&gt; id2paths) {</span>
+<span class="nc" id="L41">        this.id2paths = Collections.unmodifiableMap(deepCopy(id2paths));</span>
+<span class="nc" id="L42">    }</span>
+
+    private static Map&lt;Long, Set&lt;String&gt;&gt; deepCopy(Map&lt;Long, Set&lt;String&gt;&gt; m) {
+<span class="nc" id="L45">        Map&lt;Long, Set&lt;String&gt;&gt; m2 = new HashMap&lt;&gt;();</span>
+<span class="nc bnc" id="L46" title="All 2 branches missed.">        for (Map.Entry&lt;Long, Set&lt;String&gt;&gt; e : m.entrySet()) {</span>
+<span class="nc" id="L47">            m2.put(e.getKey(), new HashSet&lt;&gt;(e.getValue()));</span>
+<span class="nc" id="L48">        }</span>
+<span class="nc" id="L49">        return m2;</span>
+    }
+
+    /**
+     * Checks if the given session has watches set.
+     *
+     * @param sessionId session ID
+     * @return true if session has paths with watches set
+     */
+    public boolean hasPaths(long sessionId) {
+<span class="nc" id="L59">        return id2paths.containsKey(sessionId);</span>
+    }
+
+    /**
+     * Gets the paths that the given session has set watches on. The returned
+     * set is immutable.
+     *
+     * @param sessionId session ID
+     * @return paths that have watches set by the session, or null if none
+     */
+    public Set&lt;String&gt; getPaths(long sessionId) {
+<span class="nc" id="L70">        Set&lt;String&gt; s = id2paths.get(sessionId);</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">        return s != null ? Collections.unmodifiableSet(s) : null;</span>
+    }
+
+    /**
+     * Converts this report to a map. The returned map is mutable, and changes
+     * to it do not reflect back into this report.
+     *
+     * @return map representation of report
+     */
+    public Map&lt;Long, Set&lt;String&gt;&gt; toMap() {
+<span class="nc" id="L81">        return deepCopy(id2paths);</span>
+    }
+
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>

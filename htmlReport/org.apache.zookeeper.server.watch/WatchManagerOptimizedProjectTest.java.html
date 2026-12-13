@@ -1,0 +1,989 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="it"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WatchManagerOptimizedProjectTest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">WatchManagerOptimizedProjectTest.addWatchWithNullPathThrowsNullPointerException Coverage Results</a> &gt; <a href="index.source.html" class="el_package">org.apache.zookeeper.server.watch</a> &gt; <span class="el_source">WatchManagerOptimizedProjectTest.java</span></div><h1>WatchManagerOptimizedProjectTest.java</h1><pre class="source lang-java linenums">/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * &quot;License&quot;); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.zookeeper.server.watch;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.zookeeper.WatchedEvent;
+import org.apache.zookeeper.Watcher;
+import org.apache.zookeeper.Watcher.Event.EventType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.TestReporter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.util.Arrays;
+import java.util.HashSet;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import static org.mockito.Mockito.clearInvocations;
+
+<span class="fc" id="L54">class WatchManagerOptimizedProjectTest {</span>
+
+<span class="fc" id="L56">    private final WatchManagerOptimized manager = new WatchManagerOptimized();</span>
+    @Mock
+    private Watcher w1;
+    @Mock
+    private Watcher w2;
+    @Mock
+    private Watcher w3;
+
+    @Captor
+    private ArgumentCaptor&lt;WatchedEvent&gt; eventCaptor;
+
+    private AutoCloseable mockitoSession;
+
+    @BeforeEach
+    void initializeMockito() {
+<span class="fc" id="L71">        mockitoSession = MockitoAnnotations.openMocks(this);</span>
+<span class="fc" id="L72">    }</span>
+
+    private static final long ZXID = 1L;
+
+
+    @AfterEach
+    void tearDown() throws Exception {
+        try {
+<span class="fc" id="L80">            manager.shutdown();</span>
+        } finally {
+<span class="fc" id="L82">            mockitoSession.close();</span>
+        }
+<span class="fc" id="L84">    }</span>
+
+    // test del costruttore per verificare che alla creazione non ci siano registrazioni
+    @Test
+    void newManagerHasNoRegistrations() {
+<span class="nc" id="L89">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L90">    }</span>
+
+
+    //METODO addWatch(path, watcher):
+
+    @Test
+    void addWatchRegistersANewPair() {
+        // T1 addWatch : A1, B1, C1
+<span class="nc" id="L98">        Watcher w1 = event -&gt; {}; //quando arriva un evento, esegue questo blocco vuoto</span>
+
+<span class="nc" id="L100">        boolean added = manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L102">        assertTrue(added); //verifico se il metodo addWatch ha restituto true come previsto</span>
+<span class="nc" id="L103">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w1)); //verifico che w1 sia registrato su /a</span>
+<span class="nc" id="L104">        assertEquals(1, manager.size()); //partendo da un manager vuoto verifico se ora la size é 1</span>
+<span class="nc" id="L105">    }</span>
+
+    @Test
+    void addWatchReturnsFalseForAnAlreadyRegisteredPair() {
+        // T2 addWatch: A2, B1, C1
+<span class="nc" id="L110">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L111">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L113">        boolean addedAgain = manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L115">        assertFalse(addedAgain);</span>
+<span class="nc" id="L116">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L117">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L118">    }</span>
+
+    @Test
+    void addWatchRejectsRelativePath() {
+        // T3 addWatch: A1, B2, C1
+<span class="nc" id="L123">        Watcher w1 = event -&gt; {};</span>
+
+<span class="nc" id="L125">        boolean added = manager.addWatch(&quot;a&quot;, w1);</span>
+
+<span class="nc" id="L127">        assertFalse(added);</span>
+<span class="nc" id="L128">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L129">    }</span>
+
+    @Test
+    void addWatchRejectsEmptyPath() {
+        // T4 addWatch: A1, B3, C1
+<span class="nc" id="L134">        Watcher w1 = event -&gt; {};</span>
+
+<span class="nc" id="L136">        boolean added = manager.addWatch(&quot;&quot;, w1);</span>
+
+<span class="nc" id="L138">        assertFalse(added);</span>
+<span class="nc" id="L139">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L140">    }</span>
+
+    //Test vecchio raffinato successivamente (black box)
+//    @Test
+//    void addWatchRejectsNullPath() {
+//        // T5 addWatch: A1, B4, C1
+//        Watcher w1 = event -&gt; {};
+//
+//        boolean added = manager.addWatch(null, w1);
+//
+//        assertFalse(added);
+//        assertEquals(0, manager.size());
+//    }
+
+    @Test
+    void addWatchRejectsNullWatcher() {
+        // T6 addWatch: A1, B1, C2
+<span class="nc" id="L157">        boolean added = manager.addWatch(&quot;/a&quot;, null);</span>
+
+<span class="nc" id="L159">        assertFalse(added);</span>
+<span class="nc" id="L160">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L161">    }</span>
+
+    //TEST nuovo raffinato (Black Box)
+
+
+    @Test
+    void addWatchWithNullPathThrowsNullPointerException() {
+        // T5 addWatch: A1, B4, C1
+<span class="pc" id="L169">        Watcher w1 = event -&gt; {};</span>
+
+<span class="pc" id="L171">        assertThrows(NullPointerException.class, () -&gt; manager.addWatch(null, w1));</span>
+
+<span class="fc" id="L173">        assertEquals(0, manager.size()); // verifico che dopo l'eccezione il numero di watch sia ancora zero</span>
+<span class="fc" id="L174">    }</span>
+
+
+    @Test
+    void addWatchRegistersSameWatcherOnAnotherPath() {
+        // T7: A1, B1, C1
+<span class="nc" id="L180">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L182">        boolean added = manager.addWatch(&quot;/b&quot;, w1);</span>
+
+<span class="nc" id="L184">        assertTrue(added);</span>
+<span class="nc" id="L185">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L186">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L187">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L188">    }</span>
+
+
+    @Test
+    void addWatchRegistersAnotherWatcherOnSamePath() {
+        // T8: A1, B1, C1
+<span class="nc" id="L194">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L196">        boolean added = manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L198">        assertTrue(added);</span>
+<span class="nc" id="L199">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L200">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L201">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L202">    }</span>
+
+    //METODO containsWatcher(path, watcher):
+
+    @Test
+    void containsWatcherFindsWatcherOnRequestedPath() {
+        // containsWatcher T1: A1, B1
+<span class="nc" id="L209">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L210">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L212">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L214">        assertTrue(present);</span>
+<span class="nc" id="L215">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L216">    }</span>
+
+    @Test
+    void containsWatcherReturnsFalseWhenWatcherIsOnAnotherPath() {
+        // containsWatcher T2: A2, B1
+<span class="nc" id="L221">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L222">        manager.addWatch(&quot;/b&quot;, w1);</span>
+
+<span class="nc" id="L224">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L226">        assertFalse(present);</span>
+<span class="nc" id="L227">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L228">    }</span>
+
+    @Test
+    void containsWatcherReturnsFalseForEmptyManager() {
+        // containsWatcher T3: A3, B1
+<span class="nc" id="L233">        Watcher w1 = event -&gt; {};</span>
+
+<span class="nc" id="L235">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L237">        assertFalse(present);</span>
+<span class="nc" id="L238">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L239">    }</span>
+
+    @Test
+    void containsWatcherFindsWatcherOnSharedPath() {
+        // containsWatcher T4: A1, B2
+<span class="nc" id="L244">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L245">        Watcher w2 = event -&gt; {};</span>
+<span class="nc" id="L246">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L247">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L249">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L251">        assertTrue(present);</span>
+<span class="nc" id="L252">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L253">    }</span>
+
+    @Test
+    void containsWatcherReturnsFalseWhenOnlyOtherWatcherMatchesPath() {
+        // containsWatcher T5: A2, B2
+<span class="nc" id="L258">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L259">        Watcher w2 = event -&gt; {};</span>
+<span class="nc" id="L260">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L261">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L263">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L265">        assertFalse(present);</span>
+<span class="nc" id="L266">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L267">    }</span>
+
+    @Test
+    void containsWatcherReturnsFalseForUnregisteredWatcherOnOccupiedPath() {
+        // containsWatcher T6: A3, B2
+<span class="nc" id="L272">        Watcher w1 = event -&gt; {};</span>
+<span class="nc" id="L273">        Watcher w2 = event -&gt; {};</span>
+<span class="nc" id="L274">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L276">        boolean present = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L278">        assertFalse(present);</span>
+<span class="nc" id="L279">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L280">    }</span>
+
+    @Test
+    void containsWatcherFindsSameWatcherOnBothRegisteredPaths() {
+        // T7 containsWatcher: A1, B1
+        //registro lo stesso watcher su due path distinti.
+<span class="nc" id="L286">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L287">        manager.addWatch(&quot;/b&quot;, w1);</span>
+
+        // cerco w1 separatamente su ciascun path.
+<span class="nc" id="L290">        boolean presentOnA = manager.containsWatcher(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L291">        boolean presentOnB = manager.containsWatcher(&quot;/b&quot;, w1);</span>
+
+        //entrambe le ricerche hanno successo e il totale resta 2.
+<span class="nc" id="L294">        assertTrue(presentOnA);</span>
+<span class="nc" id="L295">        assertTrue(presentOnB);</span>
+<span class="nc" id="L296">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L297">    }</span>
+
+
+
+    //METODO removeWatcher(path, watcher):
+
+    @Test
+    void removeWatcherOnPathReturnsFalseForEmptyManager() {
+        // removeWatcher(path, watcher) T1: A1, B1, C1, D1
+<span class="nc" id="L306">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L308">        assertFalse(removed);</span>
+<span class="nc" id="L309">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L310">    }</span>
+
+    @Test
+    void removeWatcherOnPathPreservesSameWatcherOnAnotherPath() {
+        // T2: A1, B2, C1, D1
+<span class="nc" id="L315">        manager.addWatch(&quot;/b&quot;, w1);</span>
+
+<span class="nc" id="L317">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L319">        assertFalse(removed);</span>
+<span class="nc" id="L320">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L321">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L322">    }</span>
+
+    @Test
+    void removeWatcherOnPathPreservesAnotherWatcherOnRequestedPath() {
+        // T3: A1, B1, C2, D1
+<span class="nc" id="L327">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L329">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L331">        assertFalse(removed);</span>
+<span class="nc" id="L332">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L333">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L334">    }</span>
+
+    @Test
+    void removeWatcherOnPathReturnsFalseWhenOnlyOtherPairsExist() {
+        // T4: A1, B2, C2, D1
+<span class="nc" id="L339">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L340">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L342">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L344">        assertFalse(removed);</span>
+<span class="nc" id="L345">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L346">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L347">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L348">    }</span>
+
+    @Test
+    void removeWatcherOnPathRemovesOnlyRegistration() {
+        // T5: A2, B1, C1, D1
+<span class="nc" id="L353">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L355">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L357">        assertTrue(removed);</span>
+<span class="nc" id="L358">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L359">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L360">    }</span>
+
+    @Test
+    void removeWatcherOnPathKeepsSameWatcherOnAnotherPath() {
+        // T6: A2, B2, C1, D1
+<span class="nc" id="L365">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L366">        manager.addWatch(&quot;/b&quot;, w1);</span>
+
+<span class="nc" id="L368">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L370">        assertTrue(removed);</span>
+<span class="nc" id="L371">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L372">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L373">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L374">    }</span>
+
+    @Test
+    void removeWatcherOnPathKeepsOtherWatcherOnSharedPath() {
+        // T7: A2, B1, C2, D1
+<span class="nc" id="L379">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L380">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L382">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L384">        assertTrue(removed);</span>
+<span class="nc" id="L385">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L386">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L387">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L388">    }</span>
+
+    @Test
+    void removeWatcherOnPathRemovesOnlyRequestedPair() {
+        // T8: A2, B2, C2, D1
+<span class="nc" id="L393">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L394">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L395">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L397">        boolean removed = manager.removeWatcher(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L399">        assertTrue(removed);</span>
+<span class="nc" id="L400">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L401">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L402">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L403">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L404">    }</span>
+
+    @Test
+    void removeWatcherWithRelativePathReturnsFalseAndPreservesRegistration() {
+        // T9: A2, B1, C1, D2
+<span class="nc" id="L409">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L411">        boolean removed = manager.removeWatcher(&quot;a&quot;, w1);</span>
+
+<span class="nc" id="L413">        assertFalse(removed);</span>
+<span class="nc" id="L414">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L415">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L416">    }</span>
+
+    //METODO: triggerWatch(path, type, zxid, acl)
+
+    @Test
+    void triggerWatchOnEmptyManagerSendsNoNotification() {
+        // T1: A1, B1, C1
+<span class="nc" id="L423">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L425">        verifyNoInteractions(w1, w2, w3); //chiediamo a mockito di verificare che nessuno dei 3 mock abbia ricevuto chiamate</span>
+<span class="nc" id="L426">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L427">    }</span>
+
+    @Test
+    void triggerWatchNotifiesAndConsumesSingleRegistration() {
+        // T2: A2, B1, C1
+<span class="nc" id="L432">        manager.addWatch(&quot;/a&quot;, w1);</span>
+
+<span class="nc" id="L434">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L436">        verify(w1).process(eventCaptor.capture()); //verifico che il manager abbia notificato w1 e che w1 abbia usato process (altrimenti test fallisce)</span>
+
+<span class="nc" id="L438">        WatchedEvent event = eventCaptor.getValue(); //se ha chiamato process adesso controlliamo che valore effettivo ha usato</span>
+<span class="nc" id="L439">        assertEquals(&quot;/a&quot;, event.getPath());</span>
+<span class="nc" id="L440">        assertEquals(EventType.NodeDataChanged, event.getType());</span>
+
+<span class="nc" id="L442">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L443">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L444">    }</span>
+
+    @Test
+    void triggerWatchNotifiesBothWatchersOnSharedPath() {
+        // T3: A3, B1, C1
+<span class="nc" id="L449">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L450">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+<span class="nc" id="L452">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L454">        verify(w1).process(eventCaptor.capture());</span>
+<span class="nc" id="L455">        WatchedEvent eventW1 = eventCaptor.getValue();</span>
+<span class="nc" id="L456">        assertEquals(&quot;/a&quot;, eventW1.getPath());</span>
+<span class="nc" id="L457">        assertEquals(EventType.NodeDataChanged, eventW1.getType());</span>
+
+<span class="nc" id="L459">        verify(w2).process(eventCaptor.capture());</span>
+<span class="nc" id="L460">        WatchedEvent eventW2 = eventCaptor.getValue();</span>
+<span class="nc" id="L461">        assertEquals(&quot;/a&quot;, eventW2.getPath());</span>
+<span class="nc" id="L462">        assertEquals(EventType.NodeDataChanged, eventW2.getType());</span>
+
+<span class="nc" id="L464">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L465">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L466">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L467">    }</span>
+
+    @Test
+    void triggerWatchLeavesWatcherOnAnotherPathUntouched() {
+        // T4: A1, B2, C1
+<span class="nc" id="L472">        manager.addWatch(&quot;/b&quot;, w3);</span>
+
+<span class="nc" id="L474">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L476">        verifyNoInteractions(w3);</span>
+<span class="nc" id="L477">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3));</span>
+<span class="nc" id="L478">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L479">    }</span>
+
+    @Test
+    void triggerWatchNotifiesOnlyWatcherOnRequestedPath() {
+        // T5: A2, B2, C1
+<span class="nc" id="L484">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L485">        manager.addWatch(&quot;/b&quot;, w3);</span>
+
+<span class="nc" id="L487">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L489">        verify(w1).process(eventCaptor.capture());</span>
+<span class="nc" id="L490">        WatchedEvent eventW1 = eventCaptor.getValue();</span>
+<span class="nc" id="L491">        assertEquals(&quot;/a&quot;, eventW1.getPath());</span>
+<span class="nc" id="L492">        assertEquals(EventType.NodeDataChanged, eventW1.getType());</span>
+
+<span class="nc" id="L494">        verifyNoInteractions(w3);</span>
+<span class="nc" id="L495">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L496">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3));</span>
+<span class="nc" id="L497">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L498">    }</span>
+
+    @Test
+    void triggerWatchNotifiesBothWatchersAndPreservesUnrelatedRegistration() {
+        // T6: A3, B2, C1
+<span class="nc" id="L503">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L504">        manager.addWatch(&quot;/a&quot;, w2);</span>
+<span class="nc" id="L505">        manager.addWatch(&quot;/b&quot;, w3);</span>
+
+<span class="nc" id="L507">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L509">        verify(w1).process(eventCaptor.capture());</span>
+<span class="nc" id="L510">        WatchedEvent eventW1 = eventCaptor.getValue();</span>
+<span class="nc" id="L511">        assertEquals(&quot;/a&quot;, eventW1.getPath());</span>
+<span class="nc" id="L512">        assertEquals(EventType.NodeDataChanged, eventW1.getType());</span>
+
+<span class="nc" id="L514">        verify(w2).process(eventCaptor.capture());</span>
+<span class="nc" id="L515">        WatchedEvent eventW2 = eventCaptor.getValue();</span>
+<span class="nc" id="L516">        assertEquals(&quot;/a&quot;, eventW2.getPath());</span>
+<span class="nc" id="L517">        assertEquals(EventType.NodeDataChanged, eventW2.getType());</span>
+
+<span class="nc" id="L519">        verifyNoInteractions(w3);</span>
+<span class="nc" id="L520">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L521">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L522">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3));</span>
+<span class="nc" id="L523">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L524">    }</span>
+
+    @Test
+    void triggerWatchPreservesSameWatcherOnAnotherPath() {
+        // T7: A2, B1, C2
+<span class="nc" id="L529">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L530">        manager.addWatch(&quot;/b&quot;, w1);</span>
+
+<span class="nc" id="L532">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+
+<span class="nc" id="L534">        verify(w1).process(eventCaptor.capture());</span>
+<span class="nc" id="L535">        WatchedEvent event = eventCaptor.getValue();</span>
+<span class="nc" id="L536">        assertEquals(&quot;/a&quot;, event.getPath());</span>
+<span class="nc" id="L537">        assertEquals(EventType.NodeDataChanged, event.getType());</span>
+
+<span class="nc" id="L539">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L540">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L541">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L542">    }</span>
+
+    //METODO triggerWatch(..., suppress)
+
+    @Test
+    void triggerWatchWithNullSuppressOnEmptyManagerSendsNoNotification() {
+        // T1: A1, B1, C1
+<span class="nc" id="L549">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList(), null);</span>
+
+<span class="nc" id="L551">        verifyNoInteractions(w1, w2, w3);</span>
+<span class="nc" id="L552">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L553">    }</span>
+
+    @Test
+    void triggerWatchWithEmptySuppressOnEmptyManagerSendsNoNotification() {
+        // T2: A1, B2, C1
+<span class="nc" id="L558">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.emptySet());</span>
+
+<span class="nc" id="L560">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList(), suppress);</span>
+
+<span class="nc" id="L562">        verifyNoInteractions(w1, w2, w3);</span>
+<span class="nc" id="L563">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L564">    }</span>
+
+    @Test
+    void triggerWatchWithUnrelatedSuppressedWatcherPreservesOtherPath() {
+        // T3: A1, B3, C1
+<span class="nc" id="L569">        manager.addWatch(&quot;/b&quot;, w3); // L'unica registrazione attiva è su &quot;/b&quot;.</span>
+<span class="nc" id="L570">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.singleton(w3)); // {w3}</span>
+
+<span class="nc" id="L572">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L573">                Collections.emptyList(), suppress); // Nessun watcher osserva &quot;/a&quot;.</span>
+
+<span class="nc" id="L575">        verifyNoInteractions(w3);                      // w3 non ha ricevuto notifiche.</span>
+<span class="nc" id="L576">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3)); // La sua registrazione su &quot;/b&quot; è rimasta attiva.</span>
+<span class="nc" id="L577">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L578">    }</span>
+
+    @Test
+    void triggerWatchWithNullSuppressNotifiesSingleWatcher() {
+        // T4: A2, B1, C1
+<span class="nc" id="L583">        manager.addWatch(&quot;/a&quot;, w1); // w1 è l’unico watcher registrato su &quot;/a&quot;.</span>
+
+<span class="nc" id="L585">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L586">                Collections.emptyList(), null); // Il quinto argomento è nullo: nessun watcher da sopprimere.</span>
+
+<span class="nc" id="L588">        verify(w1).process(eventCaptor.capture()); // Verifica una chiamata a process e ne cattura l’argomento.</span>
+<span class="nc" id="L589">        WatchedEvent event = eventCaptor.getValue(); // Recupera l’evento effettivamente consegnato a w1.</span>
+<span class="nc" id="L590">        assertEquals(&quot;/a&quot;, event.getPath()); // L’evento deve riferirsi al path richiesto.</span>
+<span class="nc" id="L591">        assertEquals(EventType.NodeDataChanged, event.getType()); // Deve avere il tipo richiesto.</span>
+
+<span class="nc" id="L593">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // Il trigger ha consumato la watch one-shot.</span>
+<span class="nc" id="L594">        assertEquals(0, manager.size()); // Era l’unica registrazione.</span>
+<span class="nc" id="L595">    }</span>
+
+    @Test
+    void triggerWatchWithEmptySuppressNotifiesSingleWatcher() {
+        // T5: A2, B2, C1
+<span class="nc" id="L600">        manager.addWatch(&quot;/a&quot;, w1); // Stesso stato iniziale di T4.</span>
+<span class="nc" id="L601">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.emptySet()); // Insieme presente ma vuoto.</span>
+
+<span class="nc" id="L603">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L604">                Collections.emptyList(), suppress); // Passo ∅ come quinto argomento.</span>
+
+<span class="nc" id="L606">        verify(w1).process(eventCaptor.capture()); // w1 deve ricevere una notifica anche con suppress vuoto.</span>
+<span class="nc" id="L607">        WatchedEvent event = eventCaptor.getValue(); // Leggo l’evento ricevuto.</span>
+<span class="nc" id="L608">        assertEquals(&quot;/a&quot;, event.getPath()); // Verifico il percorso.</span>
+<span class="nc" id="L609">        assertEquals(EventType.NodeDataChanged, event.getType()); // Verifico il tipo.</span>
+
+<span class="nc" id="L611">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // La registrazione di w1 è stata consumata.</span>
+<span class="nc" id="L612">        assertEquals(0, manager.size()); // Il manager è vuoto.</span>
+<span class="nc" id="L613">    }</span>
+
+    @Test
+    void triggerWatchWithUnrelatedSuppressNotifiesWatcherOnRequestedPath() {
+        // T6: A2, B3, C1
+<span class="nc" id="L618">        manager.addWatch(&quot;/a&quot;, w1); // w1 osserva il path del trigger.</span>
+<span class="nc" id="L619">        manager.addWatch(&quot;/b&quot;, w3); // w3 osserva soltanto un altro path.</span>
+<span class="nc" id="L620">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.singleton(w3)); // suppress = {w3}.</span>
+
+<span class="nc" id="L622">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L623">                Collections.emptyList(), suppress); // Un insieme non vuoto deve comunque lasciar passare w1.</span>
+
+<span class="nc" id="L625">        verify(w1).process(eventCaptor.capture()); // w1 deve ricevere una chiamata a process.</span>
+<span class="nc" id="L626">        WatchedEvent event = eventCaptor.getValue(); // Recupero l’evento consegnato a w1.</span>
+<span class="nc" id="L627">        assertEquals(&quot;/a&quot;, event.getPath()); // Controllo il percorso ricevuto.</span>
+<span class="nc" id="L628">        assertEquals(EventType.NodeDataChanged, event.getType()); // Controllo il tipo ricevuto.</span>
+<span class="nc" id="L629">        verifyNoInteractions(w3); // w3 deve rimanere silenzioso.</span>
+
+<span class="nc" id="L631">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // La watch su &quot;/a&quot; è stata consumata.</span>
+<span class="nc" id="L632">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3)); // La watch estranea su &quot;/b&quot; è ancora attiva.</span>
+<span class="nc" id="L633">        assertEquals(1, manager.size()); // Rimane soltanto (&quot;/b&quot;, w3).</span>
+<span class="nc" id="L634">    }</span>
+
+    @Test
+    void triggerWatchConsumesRegistrationWithoutNotifyingSuppressedWatcher() {
+        // T7: A2, B5, C1
+
+        // costruisco suppress = {w1} tramite lo stesso manager del test. solo cosi suppress contiene id w1
+<span class="nc" id="L641">        manager.addWatch(&quot;/setup&quot;, w1);</span>
+<span class="nc" id="L642">        WatcherOrBitSet suppress = manager.triggerWatch(</span>
+<span class="nc" id="L643">                &quot;/setup&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+<span class="nc" id="L644">        clearInvocations(w1); // Cancello la notifica ricevuta su &quot;/setup&quot;.</span>
+
+<span class="nc" id="L646">        manager.addWatch(&quot;/a&quot;, w1); // Unica registrazione attiva prima del trigger.</span>
+
+        // Act: scateno l’evento sul path osservato da w1.
+<span class="nc" id="L649">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L650">                Collections.emptyList(), suppress);</span>
+
+        // Assert: w1 è soppresso e la sua registrazione su &quot;/a&quot; è consumata.
+<span class="nc" id="L653">        verifyNoInteractions(w1);</span>
+<span class="nc" id="L654">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L655">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L656">    }</span>
+
+    @Test
+    void triggerWatchWithNullSuppressNotifiesBothWatchers() {
+        // T8: A3, B1, C1
+<span class="nc" id="L661">        manager.addWatch(&quot;/a&quot;, w1); // Primo destinatario.</span>
+<span class="nc" id="L662">        manager.addWatch(&quot;/a&quot;, w2); // Secondo destinatario sullo stesso path.</span>
+
+<span class="nc" id="L664">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L665">                Collections.emptyList(), null); // Nessuna soppressione.</span>
+
+<span class="nc" id="L667">        verify(w1).process(eventCaptor.capture()); // Verifico una notifica a w1.</span>
+<span class="nc" id="L668">        WatchedEvent eventW1 = eventCaptor.getValue(); // Salvo l’evento di w1 prima di riutilizzare il captor.</span>
+<span class="nc" id="L669">        assertEquals(&quot;/a&quot;, eventW1.getPath()); // Verifico il path comunicato a w1.</span>
+<span class="nc" id="L670">        assertEquals(EventType.NodeDataChanged, eventW1.getType()); // Verifico il tipo comunicato a w1.</span>
+
+<span class="nc" id="L672">        verify(w2).process(eventCaptor.capture()); // Verifico separatamente una notifica a w2.</span>
+<span class="nc" id="L673">        WatchedEvent eventW2 = eventCaptor.getValue(); // Ora l’ultima cattura riguarda w2.</span>
+<span class="nc" id="L674">        assertEquals(&quot;/a&quot;, eventW2.getPath()); // Verifico il path comunicato a w2.</span>
+<span class="nc" id="L675">        assertEquals(EventType.NodeDataChanged, eventW2.getType()); // Verifico il tipo comunicato a w2.</span>
+
+<span class="nc" id="L677">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // Consumata la registrazione di w1.</span>
+<span class="nc" id="L678">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2)); // Consumata anche quella di w2.</span>
+<span class="nc" id="L679">        assertEquals(0, manager.size()); // Entrambe le registrazioni iniziali sono sparite.</span>
+<span class="nc" id="L680">    }</span>
+
+    @Test
+    void triggerWatchWithEmptySuppressNotifiesBothWatchers() {
+        // T9: A3, B2, C1
+<span class="nc" id="L685">        manager.addWatch(&quot;/a&quot;, w1); // Primo watcher su &quot;/a&quot;.</span>
+<span class="nc" id="L686">        manager.addWatch(&quot;/a&quot;, w2); // Secondo watcher su &quot;/a&quot;.</span>
+<span class="nc" id="L687">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.emptySet()); // suppress = ∅.</span>
+
+<span class="nc" id="L689">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L690">                Collections.emptyList(), suppress); // L’insieme vuoto deve lasciar passare entrambi.</span>
+
+<span class="nc" id="L692">        verify(w1).process(eventCaptor.capture()); // Una notifica al primo watcher.</span>
+<span class="nc" id="L693">        WatchedEvent eventW1 = eventCaptor.getValue(); // Recupero l’evento di w1.</span>
+<span class="nc" id="L694">        assertEquals(&quot;/a&quot;, eventW1.getPath()); // Path ricevuto da w1.</span>
+<span class="nc" id="L695">        assertEquals(EventType.NodeDataChanged, eventW1.getType()); // Tipo ricevuto da w1.</span>
+
+<span class="nc" id="L697">        verify(w2).process(eventCaptor.capture()); // Una notifica al secondo watcher.</span>
+<span class="nc" id="L698">        WatchedEvent eventW2 = eventCaptor.getValue(); // Recupero l’evento di w2.</span>
+<span class="nc" id="L699">        assertEquals(&quot;/a&quot;, eventW2.getPath()); // Path ricevuto da w2.</span>
+<span class="nc" id="L700">        assertEquals(EventType.NodeDataChanged, eventW2.getType()); // Tipo ricevuto da w2.</span>
+
+<span class="nc" id="L702">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // La prima watch è stata consumata.</span>
+<span class="nc" id="L703">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2)); // Anche la seconda è stata consumata.</span>
+<span class="nc" id="L704">        assertEquals(0, manager.size()); // Non rimangono registrazioni.</span>
+<span class="nc" id="L705">    }</span>
+
+    @Test
+    void triggerWatchWithUnrelatedSuppressNotifiesBothWatchersOnRequestedPath() {
+        // T10: A3, B3, C1
+<span class="nc" id="L710">        manager.addWatch(&quot;/a&quot;, w1); // Primo destinatario sul path richiesto.</span>
+<span class="nc" id="L711">        manager.addWatch(&quot;/a&quot;, w2); // Secondo destinatario sul path richiesto.</span>
+<span class="nc" id="L712">        manager.addWatch(&quot;/b&quot;, w3); // Watcher estraneo al trigger.</span>
+<span class="nc" id="L713">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.singleton(w3)); // suppress = {w3}.</span>
+
+<span class="nc" id="L715">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L716">                Collections.emptyList(), suppress); // L’evento riguarda soltanto &quot;/a&quot;.</span>
+
+<span class="nc" id="L718">        verify(w1).process(eventCaptor.capture()); // w1 deve essere notificato una volta.</span>
+<span class="nc" id="L719">        WatchedEvent eventW1 = eventCaptor.getValue(); // Leggo l’evento ricevuto da w1.</span>
+<span class="nc" id="L720">        assertEquals(&quot;/a&quot;, eventW1.getPath()); // Verifico il path per w1.</span>
+<span class="nc" id="L721">        assertEquals(EventType.NodeDataChanged, eventW1.getType()); // Verifico il tipo per w1.</span>
+
+<span class="nc" id="L723">        verify(w2).process(eventCaptor.capture()); // Anche w2 deve essere notificato una volta.</span>
+<span class="nc" id="L724">        WatchedEvent eventW2 = eventCaptor.getValue(); // Leggo l’evento ricevuto da w2.</span>
+<span class="nc" id="L725">        assertEquals(&quot;/a&quot;, eventW2.getPath()); // Verifico il path per w2.</span>
+<span class="nc" id="L726">        assertEquals(EventType.NodeDataChanged, eventW2.getType()); // Verifico il tipo per w2.</span>
+
+<span class="nc" id="L728">        verifyNoInteractions(w3); // Nessuna notifica al watcher di &quot;/b&quot;.</span>
+<span class="nc" id="L729">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // Consumata la prima registrazione su &quot;/a&quot;.</span>
+<span class="nc" id="L730">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2)); // Consumata la seconda registrazione su &quot;/a&quot;.</span>
+<span class="nc" id="L731">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3)); // Preservata la registrazione su &quot;/b&quot;.</span>
+<span class="nc" id="L732">        assertEquals(1, manager.size()); // Delle tre coppie iniziali rimane solo (&quot;/b&quot;, w3).</span>
+<span class="nc" id="L733">    }</span>
+
+    @Test
+    void triggerWatchWithPartialSuppressNotifiesOnlyUnsuppressedWatcher() {
+        // T11: A3, B4, C1
+
+        // Arrange: un solo trigger preparatorio costruisce suppress = {w1, w3}.
+<span class="nc" id="L740">        manager.addWatch(&quot;/setup&quot;, w1);</span>
+<span class="nc" id="L741">        manager.addWatch(&quot;/setup&quot;, w3);</span>
+<span class="nc" id="L742">        WatcherOrBitSet suppress = manager.triggerWatch(</span>
+<span class="nc" id="L743">                &quot;/setup&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+<span class="nc" id="L744">        clearInvocations(w1, w3); // Entrambi hanno ricevuto l’evento su &quot;/setup&quot;.</span>
+
+<span class="nc" id="L746">        manager.addWatch(&quot;/a&quot;, w1); // Osserva il path del trigger ed è soppresso.</span>
+<span class="nc" id="L747">        manager.addWatch(&quot;/a&quot;, w2); // Osserva il path del trigger e deve essere notificato.</span>
+<span class="nc" id="L748">        manager.addWatch(&quot;/b&quot;, w3); // Osserva soltanto l’altro path.</span>
+
+        // Act
+<span class="nc" id="L751">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L752">                Collections.emptyList(), suppress);</span>
+
+        // Assert: w2 riceve una volta l’evento atteso.
+<span class="nc" id="L755">        verify(w2).process(eventCaptor.capture());</span>
+<span class="nc" id="L756">        WatchedEvent event = eventCaptor.getValue();</span>
+<span class="nc" id="L757">        assertEquals(&quot;/a&quot;, event.getPath());</span>
+<span class="nc" id="L758">        assertEquals(EventType.NodeDataChanged, event.getType());</span>
+<span class="nc" id="L759">        verifyNoInteractions(w1, w3);</span>
+
+        // Entrambe le registrazioni su &quot;/a&quot; sono consumate. Rimane quella su &quot;/b&quot;.
+<span class="nc" id="L762">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L763">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L764">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w3));</span>
+<span class="nc" id="L765">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L766">    }</span>
+
+    @Test
+    void triggerWatchWithAllWatchersSuppressedConsumesBothRegistrations() {
+        // T12: A3, B5, C1
+
+        // Arrange: costruisco suppress = {w1, w2}.
+<span class="nc" id="L773">        manager.addWatch(&quot;/setup&quot;, w1);</span>
+<span class="nc" id="L774">        manager.addWatch(&quot;/setup&quot;, w2);</span>
+<span class="nc" id="L775">        WatcherOrBitSet suppress = manager.triggerWatch(</span>
+<span class="nc" id="L776">                &quot;/setup&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+<span class="nc" id="L777">        clearInvocations(w1, w2);</span>
+
+<span class="nc" id="L779">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L780">        manager.addWatch(&quot;/a&quot;, w2);</span>
+
+        // Act
+<span class="nc" id="L783">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L784">                Collections.emptyList(), suppress);</span>
+
+        // Assert: nessuno dei due riceve l’evento su &quot;/a&quot;.
+<span class="nc" id="L787">        verifyNoInteractions(w1, w2);</span>
+
+        // Entrambe le registrazioni sul path del trigger sono consumate.
+<span class="nc" id="L790">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L791">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w2));</span>
+<span class="nc" id="L792">        assertEquals(0, manager.size());</span>
+<span class="nc" id="L793">    }</span>
+
+    @Test
+    void triggerWatchWithEmptySuppressPreservesSameWatcherOnAnotherPath() {
+        // T13: A2, B2, C2
+<span class="nc" id="L798">        manager.addWatch(&quot;/a&quot;, w1); // w1 osserva il path del trigger.</span>
+<span class="nc" id="L799">        manager.addWatch(&quot;/b&quot;, w1); // Lo stesso w1 osserva anche &quot;/b&quot;.</span>
+<span class="nc" id="L800">        WatcherOrBitSet suppress = new WatcherOrBitSet(Collections.emptySet()); // suppress = ∅.</span>
+
+<span class="nc" id="L802">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L803">                Collections.emptyList(), suppress); // Scateno l’evento soltanto su &quot;/a&quot;.</span>
+
+<span class="nc" id="L805">        verify(w1).process(eventCaptor.capture()); // w1 deve ricevere una sola notifica.</span>
+<span class="nc" id="L806">        WatchedEvent event = eventCaptor.getValue(); // Recupero l’evento consegnato a w1.</span>
+<span class="nc" id="L807">        assertEquals(&quot;/a&quot;, event.getPath()); // La notifica deve riferirsi proprio a &quot;/a&quot;.</span>
+<span class="nc" id="L808">        assertEquals(EventType.NodeDataChanged, event.getType()); // Verifico il tipo ricevuto.</span>
+
+<span class="nc" id="L810">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1)); // La watch sul path del trigger è consumata.</span>
+<span class="nc" id="L811">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1)); // Lo stesso watcher continua a osservare &quot;/b&quot;.</span>
+<span class="nc" id="L812">        assertEquals(1, manager.size()); // Delle due registrazioni rimane solo (&quot;/b&quot;, w1).</span>
+<span class="nc" id="L813">    }</span>
+
+    @Test
+    void triggerWatchWithMatchingSuppressPreservesSameWatcherOnAnotherPath() {
+        // T14: A2, B5, C2
+
+        // Arrange: costruisco suppress = {w1}.
+<span class="nc" id="L820">        manager.addWatch(&quot;/setup&quot;, w1);</span>
+<span class="nc" id="L821">        WatcherOrBitSet suppress = manager.triggerWatch(</span>
+<span class="nc" id="L822">                &quot;/setup&quot;, EventType.NodeDataChanged, ZXID, Collections.emptyList());</span>
+<span class="nc" id="L823">        clearInvocations(w1);</span>
+
+<span class="nc" id="L825">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L826">        manager.addWatch(&quot;/b&quot;, w1); // Lo stesso watcher osserva due path distinti.</span>
+
+        // Act: scateno l’evento soltanto su &quot;/a&quot;.
+<span class="nc" id="L829">        manager.triggerWatch(&quot;/a&quot;, EventType.NodeDataChanged, ZXID,</span>
+<span class="nc" id="L830">                Collections.emptyList(), suppress);</span>
+
+        // Assert: w1 non riceve l’evento. Verifico separatamente le sue due registrazioni.
+<span class="nc" id="L833">        verifyNoInteractions(w1);</span>
+<span class="nc" id="L834">        assertFalse(manager.containsWatcher(&quot;/a&quot;, w1));</span>
+<span class="nc" id="L835">        assertTrue(manager.containsWatcher(&quot;/b&quot;, w1));</span>
+<span class="nc" id="L836">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L837">    }</span>
+
+    //METODO: removeWatcher(watcher) -&gt; attenzione: chiamata asincrona, gestire l'attesa e il ritardo dell'assert
+
+    // Attendo al massimo 20 minuti per la rimozione di un watcher da tutti i suoi path.
+    // Il limite riguarda il singolo test ed è condiviso tra i path.
+    private void awaitWatcherRemoval(Watcher watcher, String... paths) throws InterruptedException {
+<span class="nc" id="L844">        long start = System.nanoTime();</span>
+<span class="nc" id="L845">        long timeout = TimeUnit.MINUTES.toNanos(20);</span>
+
+<span class="nc bnc" id="L847" title="All 2 branches missed.">        for (String path : paths) {</span>
+            // Finché la coppia esiste, lascio al cleaner il tempo di rimuoverla.
+<span class="nc bnc" id="L849" title="All 2 branches missed.">            while (manager.containsWatcher(path, watcher)</span>
+<span class="nc bnc" id="L850" title="All 2 branches missed.">                    &amp;&amp; System.nanoTime() - start &lt; timeout) {</span>
+<span class="nc" id="L851">                TimeUnit.SECONDS.sleep(1);</span>
+            }
+
+            // Se il timeout è scaduto e la coppia esiste ancora, il test fallisce
+<span class="nc" id="L855">            assertFalse(manager.containsWatcher(path, watcher),</span>
+                    &quot;Il watcher risulta ancora registrato sul path &quot; + path);
+        }
+<span class="nc" id="L858">    }</span>
+
+    @Test
+    void removeWatcherOnEmptyManagerLeavesItEmpty() {
+        // T1: A1, B1, C1
+<span class="nc" id="L863">        manager.removeWatcher(w1); // w1 non è mai stato registrato.</span>
+
+<span class="nc" id="L865">        assertEquals(0, manager.size()); // Nessuna registrazione dopo la chiamata.</span>
+
+<span class="nc" id="L867">    }</span>
+
+    @Test
+    void removeUnregisteredWatcherPreservesOtherWatcher() {
+        // T2: A1, B1, C2
+<span class="nc" id="L872">        manager.addWatch(&quot;/c&quot;, w2); // L'unico watcher registrato è w2.</span>
+
+<span class="nc" id="L874">        manager.removeWatcher(w1); // Chiedo di rimuovere un watcher assente.</span>
+
+<span class="nc" id="L876">        assertTrue(manager.containsWatcher(&quot;/c&quot;, w2)); // La coppia iniziale è ancora presente.</span>
+<span class="nc" id="L877">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L878">    }</span>
+
+    @Test
+    void removeWatcherClearsItsOnlyRegistration() throws InterruptedException {
+        // T3: A2, B1, C1
+<span class="nc" id="L883">        manager.addWatch(&quot;/a&quot;, w1); // w1 osserva soltanto &quot;/a&quot;</span>
+
+<span class="nc" id="L885">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L887">        awaitWatcherRemoval(w1, &quot;/a&quot;); // Verifico che (&quot;/a&quot;, w1) scompaia</span>
+<span class="nc" id="L888">        assertEquals(0, manager.size()); // Era l'unica registrazione</span>
+<span class="nc" id="L889">    }</span>
+
+    @Test
+    void removeWatcherPreservesWatcherOnUnrelatedPath() throws InterruptedException {
+        // T4: A2, B1, C2
+<span class="nc" id="L894">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L895">        manager.addWatch(&quot;/c&quot;, w2); // w2 osserva un path estraneo a w1.</span>
+
+<span class="nc" id="L897">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L899">        awaitWatcherRemoval(w1, &quot;/a&quot;);</span>
+<span class="nc" id="L900">        assertTrue(manager.containsWatcher(&quot;/c&quot;, w2)); // &quot;/c&quot; mantiene il suo watcher</span>
+<span class="nc" id="L901">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L902">    }</span>
+
+    @Test
+    void removeWatcherPreservesOtherWatcherOnSharedPath() throws InterruptedException {
+        // T5: A2, B2, C1
+<span class="nc" id="L907">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L908">        manager.addWatch(&quot;/a&quot;, w2); // Lo stesso path ha due watcher</span>
+
+<span class="nc" id="L910">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L912">        awaitWatcherRemoval(w1, &quot;/a&quot;);</span>
+<span class="nc" id="L913">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2)); // Su &quot;/a&quot; deve rimanere w2.</span>
+<span class="nc" id="L914">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L915">    }</span>
+
+    @Test
+    void removeWatcherPreservesBothRegistrationsOfOtherWatcher() throws InterruptedException {
+        // T6: A2, B2, C2
+<span class="nc" id="L920">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L921">        manager.addWatch(&quot;/a&quot;, w2); // Path condiviso con w1</span>
+<span class="nc" id="L922">        manager.addWatch(&quot;/c&quot;, w2); // Path osservato soltanto da w2.</span>
+
+<span class="nc" id="L924">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L926">        awaitWatcherRemoval(w1, &quot;/a&quot;);</span>
+<span class="nc" id="L927">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2)); // Conservata sul path condiviso.</span>
+<span class="nc" id="L928">        assertTrue(manager.containsWatcher(&quot;/c&quot;, w2)); // Conservata anche sul path estraneo</span>
+<span class="nc" id="L929">        assertEquals(2, manager.size());</span>
+<span class="nc" id="L930">    }</span>
+
+    @Test
+    void removeWatcherClearsItsRegistrationsFromAllPaths() throws InterruptedException {
+        // T7: A3, B1, C1
+<span class="nc" id="L935">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L936">        manager.addWatch(&quot;/b&quot;, w1); // Lo stesso watcher osserva due path</span>
+
+<span class="nc" id="L938">        manager.removeWatcher(w1); // Una sola chiamata deve rimuovere entrambe le coppie</span>
+
+<span class="nc" id="L940">        awaitWatcherRemoval(w1, &quot;/a&quot;, &quot;/b&quot;);</span>
+<span class="nc" id="L941">        assertEquals(0, manager.size()); // Non erano presenti altri watcher</span>
+<span class="nc" id="L942">    }</span>
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesUnrelatedWatcher() throws InterruptedException {
+        // T8: A3, B1, C2
+<span class="nc" id="L947">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L948">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L949">        manager.addWatch(&quot;/c&quot;, w2); // w2 osserva solo il path estraneo</span>
+
+<span class="nc" id="L951">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L953">        awaitWatcherRemoval(w1, &quot;/a&quot;, &quot;/b&quot;);</span>
+<span class="nc" id="L954">        assertTrue(manager.containsWatcher(&quot;/c&quot;, w2)); // Rimane soltanto (&quot;/c&quot;, w2).</span>
+<span class="nc" id="L955">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L956">    }</span>
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesWatcherOnSharedPath() throws InterruptedException {
+        // T9: A3, B2, C1
+<span class="nc" id="L961">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L962">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L963">        manager.addWatch(&quot;/a&quot;, w2); // Soltanto &quot;/a&quot; è condiviso.</span>
+
+<span class="nc" id="L965">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L967">        awaitWatcherRemoval(w1, &quot;/a&quot;, &quot;/b&quot;);</span>
+<span class="nc" id="L968">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2)); // w2 continua a osservare &quot;/a&quot;</span>
+<span class="nc" id="L969">        assertEquals(1, manager.size());</span>
+<span class="nc" id="L970">    }</span>
+
+    @Test
+    void removeWatcherFromMultiplePathsPreservesSharedAndUnrelatedRegistrations()
+            throws InterruptedException {
+        // T10: A3, B2, C2
+<span class="nc" id="L976">        manager.addWatch(&quot;/a&quot;, w1);</span>
+<span class="nc" id="L977">        manager.addWatch(&quot;/b&quot;, w1);</span>
+<span class="nc" id="L978">        manager.addWatch(&quot;/a&quot;, w2); // w2 condivide &quot;/a&quot; con w1.</span>
+<span class="nc" id="L979">        manager.addWatch(&quot;/c&quot;, w2); // w2 osserva anche un path estraneo.</span>
+
+<span class="nc" id="L981">        manager.removeWatcher(w1);</span>
+
+<span class="nc" id="L983">        awaitWatcherRemoval(w1, &quot;/a&quot;, &quot;/b&quot;); // Devono sparire entrambe le coppie di w1.</span>
+<span class="nc" id="L984">        assertTrue(manager.containsWatcher(&quot;/a&quot;, w2)); // Rimane la coppia sul path condiviso.</span>
+<span class="nc" id="L985">        assertTrue(manager.containsWatcher(&quot;/c&quot;, w2)); // Rimane la coppia sul path estraneo.</span>
+<span class="nc" id="L986">        assertEquals(2, manager.size()); // Delle quattro coppie iniziali rimangono le due di w2.</span>
+<span class="nc" id="L987">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.15.202606040825</span></div></body></html>
