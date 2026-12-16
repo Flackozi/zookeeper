@@ -47,4 +47,8 @@ jobs:
             -Dpackaging=jar -DgeneratePom=true
 
       - name: Run WatchManagerOptimized manual tests
-        run: mvn -B -ntp -pl zookeeper-server -Dtest=WatchManagerOptimizedProjectTest -DfailIfNoTests=true clean test
+        run: >-
+          mvn -B -ntp -pl zookeeper-server
+          -Dtest=WatchManagerOptimizedProjectTest
+          -Dzookeeper.watcherCleanThreshold=1
+          -DfailIfNoTests=true clean test
