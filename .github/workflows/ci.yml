@@ -34,5 +34,17 @@ jobs:
       - name: Build ZooKeeper Jute
         run: mvn -B -ntp -pl zookeeper-jute -am -DskipTests -Dmaven.javadoc.skip=true clean install
 
+      - name: Install EvoSuite runtime for test compilation
+        shell: bash
+        run: |
+          jar="$RUNNER_TEMP/evosuite-standalone-runtime-1.2.0.jar"
+          curl -fsSL --retry 3 -o "$jar" "https://github.com/EvoSuite/evosuite/releases/download/v1.2.0/evosuite-standalone-runtime-1.2.0.jar"
+          echo "cc856a6d02b391367d2a4516346c699c67e4b4a370203471df1f3d78b46b74dc  $jar" | sha256sum --check
+          # The embedded POM references an unpublished EvoSuite parent.
+          mvn -B -ntp -N org.apache.maven.plugins:maven-install-plugin:3.1.4:install-file \
+            -Dfile="$jar" -DgroupId=org.evosuite \
+            -DartifactId=evosuite-standalone-runtime -Dversion=1.2.0 \
+            -Dpackaging=jar -DgeneratePom=true
+
       - name: Run WatchManagerOptimized manual tests
         run: mvn -B -ntp -pl zookeeper-server -Dtest=WatchManagerOptimizedProjectTest -DfailIfNoTests=true clean test
